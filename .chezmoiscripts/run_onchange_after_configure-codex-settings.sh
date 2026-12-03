@@ -13,7 +13,6 @@ import tomllib
 from pathlib import Path
 
 settings = '''\
-commit_attribution = ""
 sandbox_mode = "workspace-write"
 approval_policy = "on-request"
 approvals_reviewer = "auto_review"
@@ -92,7 +91,7 @@ for table, desired_lines in sections(settings).items():
     for line in target:
         match = key_re.match(line)
         key = match.group(1) if match else None
-        if not table and key in {"model", "model_reasoning_effort"}:
+        if not table and key in {"commit_attribution", "model", "model_reasoning_effort"}:
             continue
         updated.append(desired.pop(key, line))
     if updated and not updated[-1].endswith("\n"):

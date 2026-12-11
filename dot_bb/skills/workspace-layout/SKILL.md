@@ -1,6 +1,6 @@
 ---
 name: workspace-layout
-description: Arrange BB thread panes into side-by-side columns with optional vertical stacks. Use when asked to split, tile, or rearrange the BB workspace.
+description: Use the BB CLI to arrange thread panes into columns and vertical stacks. Use when asked to split, tile, or rearrange the BB workspace.
 ---
 
 # Workspace layout
@@ -9,12 +9,15 @@ On a bare invocation, ask “What layout would you like?” Offer **Two columns 
 
 Translate the request into pane counts per column. For example, three columns with two panes stacked in the last is `[1, 1, 2]`. A column contains at least one pane. BB supports up to eight panes in total. Ask for a smaller layout if the requested total exceeds that limit. Keep the current thread in the top-left by default and honor any placement the user specifies.
 
-## Apply the layout
+## Plan from the current panes
 
-1. Identify the current thread and workspace with `bb status --json`. Use `bb thread list --environment "$BB_ENVIRONMENT_ID" --json` for available threads in that workspace. Honor named threads or IDs. Fill unspecified slots with distinct threads from the current workspace if the choice is unambiguous. Otherwise ask which threads to place, including where they should go if ordering matters. If there are too few threads, offer to use existing threads from the project or have the user open more threads. A split needs a thread ID. A layout request alone does not start agent runs.
-2. Inspect the current BB window when computer use is available. Reuse any panes already in position. For a workspace with other open panes, preserve their contents and plan around them. If extra panes would need to be closed to achieve the requested layout, ask before closing their views. Closing a pane is separate from archiving or deleting its thread. If the current layout cannot be inspected and is material to the changes, ask the user what is currently open.
-3. Use `bb thread open <thread-id> --json` to focus a thread already visible. While its pane is focused, open a thread that is not already visible with `bb thread open <new-thread-id> --split right --json` to make a column or `--split down` to add a pane below. Opening an already visible thread focuses it without duplicating or moving it. To move an existing pane, use the BB UI when available or close only its pane view and reopen its thread at the intended edge. Preserve open work. At eight panes BB replaces the focused pane on another edge open, so check the count before splitting.
-4. Starting from one pane, build the top row left to right by splitting right from each new column. Then focus the top pane of each stacked column and split down. For more than two panes in a column, focus the most recently added pane there before the next downward split. For `[1, 1, 2]`, open B to the right of A, C to the right of B, and D down from C. Verify focus between operations if the client changes it unexpectedly.
-5. Check each command for errors and look for a positive `delivered` count, which means the request reached connected clients. Verify the pane count and placement in the intended BB window when possible. If you can only verify delivery, report that accurately. On failure, inspect the current layout before retrying so a partial run does not add extra panes. If a UI-only adjustment is blocked, tell the user which pane adjustment remains.
+1. Identify the current thread, environment, and project with `bb status --json`. List candidate threads with `bb thread list --environment <environment-id> --json`, or use `--project <project-id>` if the thread has no environment. Honor named threads or IDs. Fill unspecified slots with distinct existing threads when the choice is clear. Ask which threads to use when the choices are ambiguous or there are too few candidates. Opening thread panes does not start agent runs.
+2. Use the starting layout established by the user or the conversation. Pane positions and focus are local to each app window. If a missing detail affects placement or the eight-pane limit, ask for just that detail. Reuse panes already in position. Moving or closing an existing pane requires the BB app. Use computer use for those adjustments only at the user's request, and confirm before closing any extra pane view.
+
+## Apply splits with the BB CLI
+
+1. For each split, focus the known visible anchor with `bb thread open <anchor-id> --json`. Then use `bb thread open <target-id> --split <edge> --json` for a thread outside the current layout. `right` and `left` add panes beside the anchor. `down` and `top` add panes below or above it. BB focuses an already visible target instead of moving it. At eight panes, an edge open replaces the focused pane, so only add a split when the current count is below eight.
+2. Starting with one pane, build the columns from left to right before stacking any column vertically. For `[1, 1, 2]`, focus A and open B with `--split right`, focus B and open C with `--split right`, then focus C and open D with `--split down`. For a taller stack, focus the last pane added in that column before each downward split.
+3. Run the commands in order. Check each exit status and `delivered` count before issuing the next command. A positive count confirms delivery to connected clients. Actual pane placement can be confirmed in the app or by the user. If delivery fails or the layout is in doubt, confirm the resulting pane state before retrying. When you only have CLI delivery, report it as such.
 
 Use the documented commands in `bb guide thread-inspection` if CLI behavior differs by version.

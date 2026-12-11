@@ -66,22 +66,32 @@ table_re = re.compile(r'^\s*(\[[^\n]+\])\s*(?:#.*)?$')
 key_re = re.compile(r'^\s*([A-Za-z0-9_-]+)\s*=')
 
 
+def table_path(header):
+    node = tomllib.loads(header)
+    path = []
+    while isinstance(node, dict) and node:
+        key, node = next(iter(node.items()))
+        path.append(key)
+    return tuple(path) if isinstance(node, dict) else None
+
+
 def sections(content):
-    result = {"": []}
-    current = ""
+    result = [((), [])]
     for line in content.splitlines(keepends=True):
         table = table_re.match(line)
         if table:
-            current = table.group(1)
-            result[current] = [line]
-        else:
-            result[current].append(line)
+            try:
+                path = table_path(table.group(1))
+            except tomllib.TOMLDecodeError:
+                pass
+            else:
+                result.append((path, [line]))
+                continue
+        result[-1][1].append(line)
     return result
 
 
-existing = sections(text)
-for table, desired_lines in sections(settings).items():
-    target = existing.setdefault(table, [table + "\n"] if table else [])
+def update_section(table, target, desired_lines):
     desired = {}
     for line in desired_lines:
         match = key_re.match(line)
@@ -99,9 +109,21 @@ for table, desired_lines in sections(settings).items():
     while updated and not updated[-1].strip():
         updated.pop()
     updated.extend(desired.values())
-    existing[table] = updated
+    return updated
 
-new_text = "\n".join("".join(lines).rstrip("\n") for lines in existing.values()) + "\n"
+
+# TOML permits different spellings of the same table name. Match by parsed path
+# and keep the original headers and order, including repeated array tables.
+desired_sections = dict(sections(settings))
+updated_sections = []
+for table, lines in sections(text):
+    desired_lines = desired_sections.pop(table, None)
+    if desired_lines is not None:
+        lines = update_section(table, lines, desired_lines)
+    updated_sections.append(lines)
+
+updated_sections.extend(desired_sections.values())
+new_text = "\n".join("".join(lines).rstrip("\n") for lines in updated_sections) + "\n"
 tomllib.loads(new_text)
 if new_text != text:
     descriptor, temporary = tempfile.mkstemp(dir=config_path.parent, prefix="config.", suffix=".tmp")

@@ -10,3 +10,7 @@
 # script, also absent from the snapshot); without it, encoding a '/' in a path
 # runs an empty command. Set it here so the restored cd() stays silent.
 : "${HEXDUMP_PATH:=$(command -v hexdump)}"
+# The snapshot also drops GVM_ROOT, so the restored cd() changes directory, then
+# fails its GVM_ROOT check: it prints "GVM_ROOT not set" and returns 1, which
+# stops every `cd dir && cmd` chain. Set it here to the path .zshrc sources from.
+[[ -d "$HOME/.gvm" ]] && export GVM_ROOT="${GVM_ROOT:-$HOME/.gvm}"
